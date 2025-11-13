@@ -1,0 +1,106 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# ----------------------------
+# Step 1: Load Dataset
+# ----------------------------
+df = pd.read_csv(r"SCOA_A7.csv")
+
+# Select numerical features for clustering
+data = df[['Age', 'Annual Income (k$)', 'Spending Score (1-100)']].values.astype(float)
+
+# ----------------------------
+# Step 2: PSO Parameters
+# ----------------------------
+num_particles = 30
+num_iterations = 100
+num_clusters = 4  # You can adjust this
+w = 0.5       # inertia weight
+c1 = 1.5      # cognitive coefficient
+c2 = 1.5      # social coefficient
+
+# ----------------------------
+# Step 3: Initialize Particles
+# ----------------------------
+
+# Each particle has: position, velocity, personal best position, and personal best score
+positions = []
+velocities = []
+pbest_positions = []
+pbest_scores = []
+
+# Function to evaluate the clustering quality (sum of squared distances)
+def evaluate(position):
+    distances = np.linalg.norm(data[:, None] - position[None, :], axis=2)
+    closest = np.argmin(distances, axis=1)
+    score = sum(np.linalg.norm(data[i] - position[closest[i]])**2 for i in range(len(data)))
+    return score
+
+# Initialize all particles randomly
+for _ in range(num_particles):
+    # Randomly choose cluster centers from data points
+    pos = data[np.random.choice(range(len(data)), num_clusters)].astype(float)
+    vel = np.zeros_like(pos)
+    score = evaluate(pos)
+    
+    positions.append(pos)
+    velocities.append(vel)
+    pbest_positions.append(np.copy(pos))
+    pbest_scores.append(score)
+
+# ----------------------------
+# Step 4: Initialize Global Best
+# ----------------------------
+best_particle_index = np.argmin(pbest_scores)
+gbest_position = np.copy(pbest_positions[best_particle_index])
+gbest_score = pbest_scores[best_particle_index]
+
+# ----------------------------
+# Step 5: Main PSO Loop
+# ----------------------------
+for iteration in range(num_iterations):
+    for i in range(num_particles):
+        r1, r2 = np.random.rand(), np.random.rand()
+        
+        # Update velocity
+        cognitive = c1 * r1 * (pbest_positions[i] - positions[i])
+        social = c2 * r2 * (gbest_position - positions[i])
+        velocities[i] = w * velocities[i] + cognitive + social
+        
+        # Update position
+        positions[i] = positions[i] + velocities[i]
+        
+        # Evaluate new position
+        score = evaluate(positions[i])
+        
+        # Update personal best
+        if score < pbest_scores[i]:
+            pbest_scores[i] = score
+            pbest_positions[i] = np.copy(positions[i])
+    
+    # Update global best
+    best_particle_index = np.argmin(pbest_scores)
+    if pbest_scores[best_particle_index] < gbest_score:
+        gbest_score = pbest_scores[best_particle_index]
+        gbest_position = np.copy(pbest_positions[best_particle_index])
+    
+    # Optional: print progress
+    # print(f"Iteration {iteration+1}/{num_iterations}, Best Score: {gbest_score:.2f}")
+
+# ----------------------------
+# Step 6: Assign Clusters
+# ----------------------------
+distances = np.linalg.norm(data[:, None] - gbest_position[None, :], axis=2)
+labels = np.argmin(distances, axis=1)
+
+# ----------------------------
+# Step 7: Visualization
+# ----------------------------
+plt.figure(figsize=(8, 6))
+plt.scatter(data[:, 1], data[:, 2], c=labels, cmap='viridis')
+plt.scatter(gbest_position[:, 1], gbest_position[:, 2], c='red', marker='x', s=200)
+plt.title("PSO-based Customer Segmentation (Without OOP)")
+plt.xlabel("Annual Income (k$)")
+plt.ylabel("Spending Score (1-100)")
+plt.show()
